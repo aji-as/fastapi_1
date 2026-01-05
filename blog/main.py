@@ -1,8 +1,9 @@
 from fastapi import FastAPI, Depends , status ,Response, HTTPException
-from . database import engine , SessionLokal
-from . schemas import Blog
-from . import models
+from  database import engine , SessionLokal
+from  schemas import Blog,BlogResponse, User
+import models
 from sqlalchemy.orm import Session
+from typing import List
 
 
 app = FastAPI()
@@ -22,7 +23,7 @@ def get_db():
 
 
 
-@app.get("/blog")
+@app.get("/blog", response_model=List[BlogResponse])
 async def all(db:Session = Depends(get_db)):
     blogs = db.query(models.Blog).all()
     return blogs
@@ -54,13 +55,31 @@ async def destroy(id:int,db:Session = Depends(get_db)):
         db.commit()
     return "deleted"
     
-@app.put("/blog/{id}", status_code=status.HTTP_202_ACCEPTED)
+@app.put("/blog/{id}", status_code=status.HTTP_202_ACCEPTED, response_model=BlogResponse)
 async def update(id : int, request: Blog, db:Session = Depends(get_db)):
     blog = db.query(models.Blog).filter(models.Blog.id == id)
     if not blog.first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail=f"blog with id {id} not found")
     else:
-        blog.update(synchronize_session=False)
-    return "updated"
+        blog.update(
+            request.dict(exclude_unset=True),
+            synchronize_session=False
+        )
+
+    db.commit()
+
+    return blog.first()
+
+
+@app.post("/user")
+async def create_user(request: User ,db:Session = Depends(get_db)):
+    new_user = models.User(name = request.name , email= request.email, password=request.password)
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    return new_user
+
+
+
 
 
